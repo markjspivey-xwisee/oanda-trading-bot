@@ -45,3 +45,9 @@ Thumbs.db
 # Logs
 *.log
 logs/
+
+# Test artifacts
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml
