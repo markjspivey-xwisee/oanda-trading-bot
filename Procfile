@@ -1,1 +1,1 @@
-worker: python cloud_bot.py
+web: python cloud_bot.py
