@@ -1,7 +1,23 @@
 """Tests for trading strategies."""
 
+import sys
+from unittest.mock import Mock, MagicMock
+
+# Mock the oandapyV20 module before importing enhanced_bot
+mock_oandapyv20 = MagicMock()
+mock_oandapyv20.API = MagicMock()
+mock_oandapyv20.exceptions = MagicMock()
+mock_oandapyv20.exceptions.V20Error = Exception
+
+sys.modules['oandapyV20'] = mock_oandapyv20
+sys.modules['oandapyV20.endpoints'] = MagicMock()
+sys.modules['oandapyV20.endpoints.pricing'] = MagicMock()
+sys.modules['oandapyV20.endpoints.orders'] = MagicMock()
+sys.modules['oandapyV20.endpoints.positions'] = MagicMock()
+sys.modules['oandapyV20.exceptions'] = mock_oandapyv20.exceptions
+
 import pytest
-from unittest.mock import Mock, patch, MagicMock
+from unittest.mock import patch
 from datetime import datetime
 
 from enhanced_bot import EnhancedTradingBot, Trade, TradeHistory
@@ -75,13 +91,15 @@ class TestMASignal:
         assert signal == "SELL"
 
     def test_hold_no_crossover(self, bot):
-        """Test HOLD signal when no crossover occurs."""
-        # Build history with stable prices
-        prices = [1.1000, 1.1001, 1.1000, 1.1001, 1.1000, 1.1001]
+        """Test HOLD signal when price stays on same side of MA."""
+        # Build history where price stays consistently above MA
+        # All prices slightly above MA trend - no crossover
+        prices = [1.1000, 1.1002, 1.1004, 1.1006, 1.1008, 1.1010]
         for price in prices[:-1]:
             bot.calculate_ma_signal("EUR_USD", price)
 
-        signal = bot.calculate_ma_signal("EUR_USD", 1.1002)
+        # Continue upward - no crossover since price was always above MA
+        signal = bot.calculate_ma_signal("EUR_USD", 1.1012)
         assert signal == "HOLD"
 
 
@@ -248,8 +266,8 @@ class TestOrderPlacement:
 
     def test_place_order_failure(self, bot):
         """Test handling order placement failure."""
-        from oandapyV20.exceptions import V20Error
-        bot.api.request = Mock(side_effect=V20Error(400, "Invalid order"))
+        # Use the mocked V20Error
+        bot.api.request = Mock(side_effect=Exception("Invalid order"))
 
         order_id = bot.place_order(
             instrument="EUR_USD",
