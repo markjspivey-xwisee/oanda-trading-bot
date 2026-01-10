@@ -1,0 +1,7 @@
+# Core dependencies for cloud deployment
+python-dotenv>=1.0.0
+requests>=2.31.0
+
+# Testing (optional for deployment)
+pytest>=8.0.0
+pytest-cov>=4.1.0
