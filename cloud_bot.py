@@ -61,21 +61,26 @@ class CloudTradingBot:
         self.account_id = os.getenv("OANDA_ACCOUNT_ID")
         self.environment = os.getenv("OANDA_ENVIRONMENT", "practice")
 
-        if not self.api_key or not self.account_id:
-            raise ValueError("OANDA_API_KEY and OANDA_ACCOUNT_ID are required")
+        if not self.api_key:
+            raise ValueError("OANDA_API_KEY is required")
 
-        # Set base URL
-        if self.environment == "live":
-            self.base_url = "https://api-fxtrade.oanda.com"
-            self.stream_url = "https://stream-fxtrade.oanda.com"
-        else:
-            self.base_url = "https://api-fxpractice.oanda.com"
-            self.stream_url = "https://stream-fxpractice.oanda.com"
+        self.logger = setup_logger("cloud_bot", log_to_file=True)
 
+        # Set base URL - try both endpoints
+        self.base_url = None
+        self.stream_url = None
         self.headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json"
         }
+
+        # Auto-detect environment and account
+        self._setup_connection()
+
+        # Initialize state
+        self.price_history: Dict[str, List[float]] = {inst: [] for inst in ["EUR_USD"]}
+        self.trade_history = TradeHistory()
+        self._running = True
 
         # Trading configuration
         self.instruments = ["EUR_USD"]
@@ -85,13 +90,57 @@ class CloudTradingBot:
         self.take_profit_pips = 40.0
         self.max_spread_pips = 3.0
 
-        # State
-        self.price_history: Dict[str, List[float]] = {inst: [] for inst in self.instruments}
-        self.trade_history = TradeHistory()
-        self._running = True
+    def _setup_connection(self) -> None:
+        """Auto-detect environment and account ID."""
+        endpoints = [
+            ("practice", "https://api-fxpractice.oanda.com", "https://stream-fxpractice.oanda.com"),
+            ("live", "https://api-fxtrade.oanda.com", "https://stream-fxtrade.oanda.com"),
+        ]
 
-        self.logger = setup_logger("cloud_bot", log_to_file=True)
-        self.logger.info(f"CloudTradingBot initialized ({self.environment})")
+        for env_name, api_url, stream_url in endpoints:
+            self.logger.info(f"Trying {env_name} environment: {api_url}")
+            try:
+                response = requests.get(
+                    f"{api_url}/v3/accounts",
+                    headers=self.headers,
+                    timeout=10
+                )
+                self.logger.info(f"Response: {response.status_code} - {response.text[:200]}")
+
+                if response.status_code == 200:
+                    data = response.json()
+                    accounts = data.get("accounts", [])
+
+                    if accounts:
+                        self.base_url = api_url
+                        self.stream_url = stream_url
+                        self.environment = env_name
+
+                        # Use first account if not specified
+                        if not self.account_id:
+                            self.account_id = accounts[0].get("id")
+
+                        self.logger.info(f"Connected to {env_name} environment")
+                        self.logger.info(f"Available accounts: {[a.get('id') for a in accounts]}")
+                        self.logger.info(f"Using account: {self.account_id}")
+
+                        # Verify the specified account exists
+                        account_ids = [a.get("id") for a in accounts]
+                        if self.account_id not in account_ids:
+                            self.logger.warning(
+                                f"Specified account {self.account_id} not found. "
+                                f"Available: {account_ids}. Using first available."
+                            )
+                            self.account_id = accounts[0].get("id")
+
+                        return
+                else:
+                    self.logger.info(f"{env_name} failed: {response.status_code}")
+
+            except Exception as e:
+                self.logger.info(f"{env_name} error: {e}")
+
+        raise ValueError("Could not connect to OANDA. Check your API key.")
 
     def stop(self) -> None:
         """Stop the bot gracefully."""
