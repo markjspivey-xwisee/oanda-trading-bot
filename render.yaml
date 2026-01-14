@@ -1,0 +1,12 @@
+services:
+  - type: worker
+    name: oanda-trading-bot
+    env: docker
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: OANDA_API_KEY
+        sync: false
+      - key: OANDA_ACCOUNT_ID
+        sync: false
+      - key: OANDA_ENVIRONMENT
+        value: practice
